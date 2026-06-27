@@ -18,6 +18,7 @@ function App() {
   const [refreshing, setRefreshing] = useState(false)
   const [typingUsers, setTypingUsers] = useState({})
   const [typingTimeout, setTypingTimeout] = useState(null)
+  const [toast, setToast] = useState(null)
 
   const refreshMessages = async (client) => {
     if (!client) return
@@ -84,11 +85,52 @@ function App() {
     setTypingTimeout(timeout)
   }
 
+  const showNotification = (senderName, content) => {
+    setToast({ senderName, content })
+    setTimeout(() => setToast(null), 4000)
+
+    if (!('Notification' in window)) return
+
+    const notify = () => {
+      const title = `New message from ${senderName}`
+      const originalTitle = document.title
+      document.title = `New message • ${originalTitle}`
+
+      const notification = new Notification(title, {
+        body: content,
+        requireInteraction: false
+      })
+
+      setTimeout(() => {
+        document.title = originalTitle
+      }, 4000)
+
+      notification.onclick = () => {
+        window.focus()
+        document.title = originalTitle
+      }
+    }
+
+    if (Notification.permission === 'granted') {
+      notify()
+    } else if (Notification.permission !== 'denied') {
+      Notification.requestPermission().then((permission) => {
+        if (permission === 'granted') {
+          notify()
+        }
+      })
+    }
+  }
+
   useEffect(() => {
     const storedName = localStorage.getItem('chat-username')
     const name = storedName || getDefaultUsername()
     localStorage.setItem('chat-username', name)
     setUsername(name)
+
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {})
+    }
   }, [])
 
   useEffect(() => {
@@ -117,6 +159,15 @@ function App() {
             }
             return [...current, payload.new]
           })
+
+          const senderName = payload.new.username
+          const content = payload.new.content
+          const currentName = localStorage.getItem('chat-username') || username
+          const isFromMe = senderName === currentName
+
+          if (!isFromMe) {
+            showNotification(senderName, content)
+          }
         }
       )
       .on(
@@ -219,6 +270,12 @@ function App() {
           </div>
           <p>Username: <strong>{username}</strong></p>
         </header>
+
+        {toast && (
+          <div className="toast">
+            <strong>{toast.senderName}</strong>: {toast.content}
+          </div>
+        )}
 
         <form className="identity-form" onSubmit={handleNameSave}>
           <input
